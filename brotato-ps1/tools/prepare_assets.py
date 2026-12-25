@@ -104,6 +104,21 @@ def write_bin(outdir, name, img, fmt):
             r, g, b, a = img.split()
             # u32 LE con valor 0xAARRGGBB => en memoria: bytes [B, G, R, A]
             f.write(Image.merge("RGBA", (b, g, r, a)).tobytes())
+        elif fmt == 2:
+            # RGB555 con clave: alpha<128 => 0 (transparente); negro => 1
+            rgba = img.convert("RGBA").tobytes()
+            buf = bytearray(w * h * 2)
+            j = 0
+            for i in range(0, w * h * 4, 4):
+                if rgba[i + 3] < 128:
+                    v = 0
+                else:
+                    v = (rgba[i] >> 3) | ((rgba[i + 1] >> 3) << 5) | ((rgba[i + 2] >> 3) << 10)
+                    if v == 0:
+                        v = 1
+                struct.pack_into("<H", buf, j, v)
+                j += 2
+            f.write(buf)
         else:
             px = img.convert("RGB").tobytes()
             buf = bytearray(w * h * 2)
@@ -242,6 +257,19 @@ def main():
                 img = load_rgba(args.src, rel).resize((32, 32), Image.LANCZOS)
                 ckey = os.path.basename(os.path.dirname(rel))
                 write_bin(args.out, "ci_" + ckey, img, 0)
+                count += 1
+
+    # Aspecto en partida (pl_<key>, 52x52): cuerpo potato + capas del
+    # personaje, generado por tools/build_char_layers.py.
+    blist = os.path.join(PROJECT_DIR, "build", "char_body_assets.txt")
+    if os.path.isfile(blist):
+        with open(blist) as f:
+            for line in f:
+                if "|" not in line:
+                    continue
+                name, rel = line.strip().split("|")[1:3]
+                img = Image.open(os.path.join(PROJECT_DIR, rel)).convert("RGBA")
+                write_bin(args.out, name, img, 2)
                 count += 1
 
     # Iconos de mascota (pt_<key>,32x32) para Beast Master.

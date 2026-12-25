@@ -99,7 +99,7 @@ void gfxBlit(const TextureAsset *t, int x, int y, int w, int h, int flipX)
 	int32_t stepY = ((int32_t)t->h << 16) / h;
 	int32_t accY = (int32_t)(y0 - y) * stepY;
 
-	if (t->fmt == TEX_RGB555) {
+	if (t->fmt == TEX_RGB555 || t->fmt == TEX_RGB555K) {
 		const uint16_t *src = (const uint16_t *)t->pixels;
 		for (int py = y0; py < y1; py++, accY += stepY) {
 			int sy = accY >> 16;
@@ -111,7 +111,8 @@ void gfxBlit(const TextureAsset *t, int x, int y, int w, int h, int flipX)
 				int sx = accX >> 16;
 				if (sx >= t->w) sx = t->w - 1;
 				if (flipX) sx = t->w - 1 - sx;
-				*dst = row[sx];
+				uint16_t v = row[sx];
+				if (v || t->fmt == TEX_RGB555) *dst = v; /* RGB555K: 0 = transparente */
 			}
 		}
 		return;
@@ -169,7 +170,7 @@ void gfxBlitRegion(const TextureAsset *t, int srcX, int srcY, int srcW, int srcH
 	int32_t stepY = ((int32_t)srcH << 16) / h;
 	int32_t accY = (int32_t)(y0 - y) * stepY;
 
-	if (t->fmt == TEX_RGB555) {
+	if (t->fmt == TEX_RGB555 || t->fmt == TEX_RGB555K) {
 		const uint16_t *src = (const uint16_t *)t->pixels;
 		for (int py = y0; py < y1; py++, accY += stepY) {
 			int sy = accY >> 16;
@@ -181,7 +182,8 @@ void gfxBlitRegion(const TextureAsset *t, int srcX, int srcY, int srcW, int srcH
 				int sx = accX >> 16;
 				if (sx >= srcW) sx = srcW - 1;
 				if (flipX) sx = srcW - 1 - sx;
-				*dst = row[srcX + sx];
+				uint16_t v = row[srcX + sx];
+				if (v || t->fmt == TEX_RGB555) *dst = v; /* RGB555K: 0 = transparente */
 			}
 		}
 		return;

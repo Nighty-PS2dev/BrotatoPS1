@@ -61,3 +61,14 @@ void assetsLoadIcons(const char *const *ids, int count);
 /* Carga puntual de un asset en la arena de la escena actual (armas, etc). */
 void assetsLoadNamed(const char *name, TextureAsset *tex);
 void assetsShutdown(void);
+/* Suelo de la escena GAME segun zona (se carga el primero, sin recargar). */
+void assetsSetGameArena(const char *key);
+void assetsCharPageBegin(void);
+void assetsLoadSplash(int which);
+void assetsLoadEnemies(void);
+/* Diagnostico de cargas (overlay temporal): tamano/usado del arena y
+ * ultimo fallo (0=ninguno, 1=no encontrado, 2=arena lleno, 3=incompleta). */
+int assetsDiagArenaSize(void);
+int assetsDiagArenaUsed(void);
+int assetsDiagFailCode(void);
+const char *assetsDiagFailName(void);

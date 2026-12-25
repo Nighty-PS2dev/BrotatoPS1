@@ -19,7 +19,7 @@
 #define SCREEN_W 320
 #define SCREEN_H 240
 
-enum { TEX_RGBA8888 = 0, TEX_RGB555 = 1 };
+enum { TEX_RGBA8888 = 0, TEX_RGB555 = 1, TEX_RGB555K = 2 /* 0 = transparente */ };
 
 typedef struct TextureAsset {
 	const void *pixels; /* RGBA8888 (u32) o RGB555 (u16) según fmt */

@@ -27,10 +27,10 @@ mkdir -p build
 cc -O2 -Wall -o build/pack_assets tools/pack_assets.c \
 	tools/lzp/compress.c tools/lzp/crc.c tools/lzp/lzp.c tools/lzp/bit.c \
 	-Itools/lzp
-./build/pack_assets build/assets_raw build/assets.lzp verify --skip wp,wi,ci,ws,pt,enemy
+./build/pack_assets build/assets_raw build/assets.lzp verify --skip wp,wi,ci,ws,pt,enemy,pl_
 ./build/pack_assets build/assets_raw build/weapons.lzp verify --only wp,wi
 ./build/pack_assets build/assets_raw build/extra.lzp verify --only ws,pt,enemy
-./build/pack_assets build/assets_raw build/chars.lzp verify --only ci
+./build/pack_assets build/assets_raw build/chars.lzp verify --only ci,pl_
 python3 tools/pack_music.py
 
 echo "== [3/3] Compilando brotato_ps1.exe =="
@@ -41,7 +41,6 @@ cmake -S . -B build/ps1 -G "Unix Makefiles" \
 	-DEXTRA_LZP="$SCRIPT_DIR/build/extra.lzp" \
 	-DCHARS_LZP="$SCRIPT_DIR/build/chars.lzp" \
 	-DMUSIC_PACK="$SCRIPT_DIR/build/music_pack.bin" \
-	-DARENA_BIN="$SCRIPT_DIR/build/assets_raw/arena.bin" \
 	-DCMAKE_TOOLCHAIN_FILE="$PSN00BSDK_LIBS/cmake/sdk.cmake" \
 	-DPSN00BSDK_TARGET=mipsel-none-elf
 cmake --build build/ps1 -j"$(nproc)"

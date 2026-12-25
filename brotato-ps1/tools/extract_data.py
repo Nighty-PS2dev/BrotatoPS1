@@ -580,6 +580,10 @@ def main():
         icon = os.path.join(d, key + "_icon.png")
         if not os.path.isfile(icon):
             icon = os.path.join(d, key + ".png")  # fallback (p. ej. archaeologist)
+        if not os.path.isfile(icon):  # p. ej. poacher_icon01.png
+            _ic = sorted(glob.glob(os.path.join(d, key + "_icon*.png")))
+            if _ic:
+                icon = _ic[0]
         characters.append({
             "key": key,
             "name": key.replace("_", " ").upper(),

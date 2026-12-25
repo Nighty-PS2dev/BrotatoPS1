@@ -15,6 +15,10 @@ if(NOT DEFINED ASSETS_LZP)
 endif()
 
 psn00bsdk_add_executable(brotato_ps1 GPREL
+	tools/lzp/lzp.c
+	tools/lzp/compress.c
+	tools/lzp/bit.c
+	tools/lzp/crc.c
 	src/gfx.cpp
 	src/assets.cpp
 	src/game.cpp

@@ -716,3 +716,15 @@ Causas encontradas:
 Exe: 1.642.496 B, `_end=0x801CFCC8`. Si el suelo siguiera sin verse,
 revisar en DuckStation las líneas `assets:` del log/TTY (dicen si el
 arena de texturas bajó de escalón o si alguna carga falla).
+
+## Hotfix 2: fondos grandes (titlebg/shopbg/splash) tampoco cargaban
+
+El fondo del menú (titlebg, 153 KB fmt1) también salía como respaldo:
+el exe enlazaba la `liblzp` del SDK y su descompresor fallaba en MIPS
+con los streams grandes (arena, titlebg, shopbg, splash), pese a que el
+pack es válido (verificado desempaquetando las 706 entradas en host).
+Solución: el exe ahora compila la copia vendored `tools/lzp/*.c` (la
+misma que usa el empaquetador), con `bit_buf` como `unsigned int` para
+eliminar la dependencia de shifts aritméticos sobre negativos. El suelo
+sigue embebido en crudo por seguridad. Exe: 1.642.496 B,
+`_end=0x801CFCC8`.

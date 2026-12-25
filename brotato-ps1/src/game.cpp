@@ -100,6 +100,7 @@ static int previousCircle = 0;
 static int previousStart = 0;
 static int previousSelect = 0;
 static int previousTriangle = 0;
+static int g_debugHud = 0; /* diagnostico de texturas: oculto, se alterna con triangulo */
 static int previousUp = 0;
 static int previousDown = 0;
 static int previousLeft = 0;
@@ -732,6 +733,7 @@ static void startWave(int wave)
 			schedEnemy = g_eliteSched[i].enemyId;
 			break;
 		}
+	assetsSetGameArena(selZone == 1 ? "arena2" : selZone == 2 ? "arena3" : "arena");
 	g_waveIsElite = schedType == 1 ? 1 : 0;
 	g_waveIsHorde = schedType == 2 ? 1 : 0;
 	wavesSetPreventFlags(g_waveIsHorde, g_waveIsElite);
@@ -1511,13 +1513,8 @@ static void loadWeaponAssets(void)
 	memset(&gameAssets.skin, 0, sizeof(TextureAsset));
 	if (selCharacter < kGenCharacterCount) {
 		char snm[40];
-		snprintf(snm, sizeof(snm), "ci_%s", kGenCharacters[selCharacter].key);
+		snprintf(snm, sizeof(snm), "pl_%s", kGenCharacters[selCharacter].key);
 		assetsLoadNamed(snm, &gameAssets.skin);
-	}
-	/* suelo de la zona elegida */
-	{
-		const char *arenaKey = (selZone == 1) ? "arena2" : (selZone == 2) ? "arena3" : "arena";
-		assetsLoadNamed(arenaKey, &gameAssets.arena);
 	}
 	/* mascota activa */
 	memset(&gameAssets.pet, 0, sizeof(TextureAsset));
@@ -1567,16 +1564,20 @@ static void loadPetIcons(void)
 	}
 }
 
-/* Iconos de TODOS los personajes para la pantalla de selección. */
-static void loadCharIcons(void)
+/* Iconos de personaje: solo la pagina visible (32 = 4 filas x 8) porque
+ * los 73 juntos (~300 KB) no caben en el arena. Se recarga al desplazarse. */
+static int g_charPageFirst = -1;
+static void loadCharPage(int first)
 {
+	assetsCharPageBegin();
 	for (int i = 0; i < 80; ++i)
 		memset(&gameAssets.cicon[i], 0, sizeof(TextureAsset));
-	for (int i = 0; i < kGenCharacterCount && i < 80; ++i) {
+	for (int i = first; i < first + 32 && i < kGenCharacterCount && i < 80; ++i) {
 		char nm[40];
 		snprintf(nm, sizeof(nm), "ci_%s", kGenCharacters[i].key);
 		assetsLoadNamed(nm, &gameAssets.cicon[i]);
 	}
+	g_charPageFirst = first;
 }
 
 
@@ -2789,6 +2790,7 @@ static void inputFrame(const PadHeld *pad)
 	int start = pad->start && !previousStart;
 	int select = pad->select && !previousSelect;
 	int stealKey = pad->triangle && !previousTriangle;
+	if (stealKey && screen == SCREEN_PLAY) g_debugHud = !g_debugHud; /* diagnostico oculto */
 	/* El joystick izquierdo también navega los menús: con una
 	 * inclinación clara (>=56/127) genera la misma dirección que la
 	 * cruceta, con su flanco de pulsación. La cruceta sigue valiendo. */
@@ -2818,6 +2820,7 @@ static void inputFrame(const PadHeld *pad)
 		}
 	}
 	else if (screen == SCREEN_MENU) {
+		if (stealKey) g_debugHud = !g_debugHud; /* diagnostico oculto */
 		int n = menuCount();
 		if (up && menuSelection > 0) --menuSelection;
 		if (down && menuSelection < n - 1) ++menuSelection;
@@ -2853,6 +2856,7 @@ static void inputFrame(const PadHeld *pad)
 		if (circle || cross) screen = SCREEN_MENU;
 	}
 	else if (screen == SCREEN_SELECT) {
+		if (stealKey) g_debugHud = !g_debugHud; /* diagnostico oculto */
 		int n = kGenCharacterCount;
 		if (n > 0 && selCharacter >= n) selCharacter = 0;
 		if (left && selCharacter > 0) --selCharacter;
@@ -3124,7 +3128,7 @@ static void drawPlayer(int x, int y)
 
 	if (gameAssets.skin.pixels) {
 		/* ícono del personaje elegido, al MISMO tamaño que un enemigo común */
-		int skinS = (int)(52.0f * scaleX);
+		int skinS = (int)(64.0f * scaleX); /* cabeza: 64 px (antes 52) */
 		gfxBlit(&gameAssets.skin, WX(x - skinS / 2), WY((int)centerY - skinS / 2),
 			WS(skinS), WS(skinS), 0);
 	} else if (gameAssets.potato.pixels)
@@ -3658,6 +3662,7 @@ static void drawSelect(void)
 	int top = (n > 0) ? selCharacter / 8 : 0;
 	if (top > maxRows - 4) top = maxRows - 4;
 	if (top < 0) top = 0;
+	if (top * 8 != g_charPageFirst) loadCharPage(top * 8);
 
 	for (int idx = 0; idx < n && idx < 80; ++idx) {
 		int row = idx / 8 - top;
@@ -4131,10 +4136,17 @@ void gameUpdate(float dt, const PadHeld *pad)
 	}
 	/* Streaming de texturas: cargar solo los assets de la escena actual. */
 	if (assetsEnterScene(sceneForScreen(screen))) {
-		if (screen == SCREEN_PLAY) loadWeaponAssets();
-		else if (screen == SCREEN_SELECT) loadCharIcons();
+		if (screen == SCREEN_PLAY) { loadWeaponAssets(); assetsLoadEnemies(); }
+		else if (screen == SCREEN_SELECT) g_charPageFirst = -1;
 		else if (screen == SCREEN_SELECT_WEAPON) loadSelWeaponIcons();
 		else if (screen == SCREEN_SELECT_PET) loadPetIcons();
+	}
+	{
+		/* Splash: una pantalla por vez (SPLASH1 y SPLASH2 comparten escena). */
+		static int splashLoaded = 0;
+		if (screen == SCREEN_SPLASH1 && splashLoaded != 1) { assetsLoadSplash(1); splashLoaded = 1; }
+		else if (screen == SCREEN_SPLASH2 && splashLoaded != 2) { assetsLoadSplash(2); splashLoaded = 2; }
+		else if (screen != SCREEN_SPLASH1 && screen != SCREEN_SPLASH2) splashLoaded = 0;
 	}
 	/* Íconos del shop: se cargan cuando la escena ya está montada. */
 	if (screen == SCREEN_SHOP && shopIconsDirty) {
@@ -4170,6 +4182,13 @@ void gameRender(void)
 		case SCREEN_LEVELUP:
 		case SCREEN_PAUSE:   drawGame(); break;
 		default:             drawEnd(); break;
+	}
+	if (g_debugHud) {
+		char buf[56];
+		snprintf(buf, sizeof(buf), "TEX ARENA %d USED %d", assetsDiagArenaSize(), assetsDiagArenaUsed());
+		gfxText(2, 226, buf, 1, 0xFF5555);
+		snprintf(buf, sizeof(buf), "FALLO %s COD %d", assetsDiagFailName(), assetsDiagFailCode());
+		gfxText(2, 233, buf, 1, 0xFF5555);
 	}
 }
 

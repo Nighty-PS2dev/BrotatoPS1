@@ -9,11 +9,45 @@
 
 GameAssets gameAssets;
 
-#define ARENA_SIZE (400 * 1024)
+#define ARENA_SIZE (256 * 1024)
 
 static uint8_t *g_arena = NULL;
 static int g_arenaUsed = 0;
+static int g_charBase = -1; /* inicio de la region de paginas de iconos */
 static int g_arenaSize = ARENA_SIZE; /* tamano realmente reservado */
+static const char *g_gameArenaKey = "arena";
+static int g_diagFailCode = 0;
+static char g_diagFailName[24] = "";
+static void diagFail(const char *name, int code)
+{
+	g_diagFailCode = code;
+	strncpy(g_diagFailName, name, sizeof(g_diagFailName) - 1);
+	g_diagFailName[sizeof(g_diagFailName) - 1] = 0;
+}
+void assetsSetGameArena(const char *key) { g_gameArenaKey = key; }
+/* Paginas de iconos de personaje: se rebobina a la misma base cada vez. */
+static void loadOne(const char *name, TextureAsset *tex);
+/* Sprites de enemigos (tras el aspecto del personaje, que es prioritario). */
+static void loadEnemySprites(void);
+void assetsLoadEnemies(void) { loadEnemySprites(); }
+/* Carga una sola pantalla de arranque (1 o 2) en el arena. */
+void assetsLoadSplash(int which)
+{
+	g_arenaUsed = 0;
+	memset(&gameAssets.splash1, 0, sizeof(TextureAsset));
+	memset(&gameAssets.splash2, 0, sizeof(TextureAsset));
+	if (which == 1) loadOne("splash1", &gameAssets.splash1);
+	else            loadOne("splash2", &gameAssets.splash2);
+}
+void assetsCharPageBegin(void)
+{
+	if (g_charBase < 0) g_charBase = g_arenaUsed;
+	g_arenaUsed = g_charBase;
+}
+int assetsDiagArenaSize(void) { return g_arenaSize; }
+int assetsDiagArenaUsed(void) { return g_arenaUsed; }
+int assetsDiagFailCode(void) { return g_diagFailCode; }
+const char *assetsDiagFailName(void) { return g_diagFailName; }
 static int g_iconBase = -1;
 static int g_currentScene = -1;
 
@@ -33,7 +67,6 @@ static const Entry MENU_ENTRIES[] = {
 /* Escena de juego: entorno + entidad del jugador + proyectiles + HUD.
  * Los sprites de enemigos se cargan aparte (son muchos). */
 static const Entry GAME_ENTRIES[] = {
-	{ "arena",     &gameAssets.arena },
 	{ "potato",    &gameAssets.potato },
 	{ "legs",      &gameAssets.legs },
 	{ "pistol",    &gameAssets.pistol },
@@ -62,11 +95,6 @@ static const Entry GAME_ENTRIES[] = {
 	{ "fruit",     &gameAssets.fruit_tex },
 };
 
-/* Escena de splash: solo las dos pantallas de arranque (320x240 RGB555). */
-static const Entry SPLASH_ENTRIES[] = {
-	{ "splash1",   &gameAssets.splash1 },
-	{ "splash2",   &gameAssets.splash2 },
-};
 
 /* Escena de shop: fondo + HUD (los íconos van por assetsLoadIcons). */
 static const Entry SELECT_ENTRIES[] = {
@@ -97,8 +125,10 @@ int assetsInit(void)
 	 * alcanza para el arena ideal, se reserva uno mas chico (las
 	 * escenas ocupan como mucho ~340 KB) en vez de quedarse sin
 	 * texturas. */
+	/* Heap PS1 real tras la imagen (~288 KB): el stack crece desde el tope,
+	 * asi que se deja margen (tamanos que caben con holgura). */
 	static const int arenaSizes[] = {
-		ARENA_SIZE, 384 * 1024, 352 * 1024, 320 * 1024, 288 * 1024,
+		256 * 1024, 240 * 1024, 224 * 1024, 200 * 1024,
 	};
 	for (size_t i = 0; i < sizeof(arenaSizes) / sizeof(arenaSizes[0]); ++i) {
 		g_arena = (uint8_t *)malloc((size_t)arenaSizes[i]);
@@ -179,17 +209,20 @@ static void loadOne(const char *name, TextureAsset *tex)
 	int size = platformAssetLoad(sname, NULL, 0);
 	if (size <= 0) {
 		platformLog("assets: no encontrado: %s\n", sname);
+		diagFail(name, 1);
 		return;
 	}
 	while (g_arenaUsed & 3) g_arenaUsed++; /* alineación4 */
 	if (g_arenaUsed + size > g_arenaSize) {
 		platformLog("assets: arena lleno al cargar %s\n", name);
+		diagFail(name, 2);
 		return;
 	}
 	uint8_t *p = g_arena + g_arenaUsed;
 	int got = platformAssetLoad(sname, p, size);
 	if (got != size) {
 		platformLog("assets: lectura incompleta de %s\n", name);
+		diagFail(name, 3);
 		return;
 	}
 	g_arenaUsed += size;
@@ -238,6 +271,7 @@ int assetsEnterScene(int scene)
 	/* Descarga: liberar todo el contenido de la escena anterior. */
 	g_arenaUsed = 0;
 	g_iconBase = -1;
+	g_charBase = -1;
 	memset(&gameAssets, 0, sizeof(gameAssets));
 
 	switch (scene) {
@@ -245,11 +279,13 @@ int assetsEnterScene(int scene)
 			loadEntries(MENU_ENTRIES, (int)(sizeof(MENU_ENTRIES) / sizeof(Entry)));
 			break;
 		case SCENE_SPLASH:
-			loadEntries(SPLASH_ENTRIES, (int)(sizeof(SPLASH_ENTRIES) / sizeof(Entry)));
+			/* Cada splash se carga sola (assetsLoadSplash): las dos juntas
+			 * (~307 KB) no caben en el arena. */
 			break;
 		case SCENE_GAME:
+			loadOne(g_gameArenaKey, &gameAssets.arena);
 			loadEntries(GAME_ENTRIES, (int)(sizeof(GAME_ENTRIES) / sizeof(Entry)));
-			loadEnemySprites();
+			/* enemigos: los carga assetsLoadEnemies() despues de armas y aspecto */
 			break;
 		case SCENE_SHOP:
 			loadEntries(SHOP_ENTRIES, (int)(sizeof(SHOP_ENTRIES) / sizeof(Entry)));
@@ -302,5 +338,6 @@ void assetsShutdown(void)
 	g_arena = NULL;
 	g_arenaUsed = 0;
 	g_iconBase = -1;
+	g_charBase = -1;
 	g_currentScene = -1;
 }
